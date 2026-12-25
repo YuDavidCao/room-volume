@@ -134,6 +134,31 @@ struct VolumeTunerTests {
         #expect(abs(tuner.volume - 0.5) < 0.01)
     }
 
+    @Test func forgetsTheUsersAdjustmentAfterHalfAnHour() {
+        var tuner = VolumeTuner(settings: .init(), volume: 0.3)
+        run(&tuner, seconds: 5) { _, _ in quietRoom }
+        _ = tuner.nextVolume(reading: 0.5)
+        run(&tuner, seconds: 29 * 60) { _, _ in quietRoom }
+        #expect(abs(tuner.volume - 0.5) < 0.01)
+        run(&tuner, seconds: 2 * 60) { _, _ in quietRoom }
+        #expect(tuner.offset == 0)
+        #expect(abs(tuner.volume - 0.3) < 0.01)
+    }
+
+    @Test func countsOnlyTheAdjustmentThatFits() {
+        var tuner = VolumeTuner(settings: .init(), volume: 0.7)
+        run(&tuner, seconds: 5) { _, _ in loudRoom }
+        _ = tuner.nextVolume(reading: 0.8)
+        #expect(tuner.offset == 0)
+
+        run(&tuner, seconds: 10) { _, _ in quietRoom }
+        _ = tuner.nextVolume(reading: 0.5)
+        run(&tuner, seconds: 10) { _, _ in loudRoom }
+        _ = tuner.nextVolume(reading: 0.6)
+        run(&tuner, seconds: 5) { _, _ in loudRoom }
+        #expect(abs(tuner.volume - 0.6) < 0.01, "a press down in a loud room must stick")
+    }
+
     @Test func neverGoesAboveTheMaximum() {
         var tuner = VolumeTuner(settings: .init(), volume: 0.3)
         _ = tuner.nextVolume(reading: 0.9)

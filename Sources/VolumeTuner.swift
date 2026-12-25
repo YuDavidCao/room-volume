@@ -68,11 +68,14 @@ struct VolumeTuner {
     private static let minimumLevels = 10
     private static let floorPercentile = 0.2
     private static let rememberedVolumes = 5
+    /// Half an hour of decisions, at ten a second.
+    static let offsetLifetime = 30 * 60 * 10
 
     var settings: VolumeSettings
     var speed: ReactionSpeed
     /// How far the user has moved the volume with the buttons, relative to what we picked.
     private(set) var offset: Float = 0
+    private var offsetAge = 0
     private(set) var volume: Float
     private var lastReading: Float
     /// What we asked for in the last half second. iOS reports a change a little late.
@@ -104,6 +107,8 @@ struct VolumeTuner {
     /// Call ten times a second. Returns the volume to set now, or nil to leave it alone. `reading` is what iOS reports.
     mutating func nextVolume(reading: Float) -> Float? {
         noteManualChange(reading)
+        offsetAge += 1
+        if offsetAge > Self.offsetLifetime { clearOffset() }
         defer { recentVolumes = (recentVolumes + [volume]).suffix(Self.rememberedVolumes) }
         guard let target else { return nil }
 
@@ -116,9 +121,11 @@ struct VolumeTuner {
 
     private var target: Float? {
         guard let noise else { return nil }
-        let mapped = settings.quietVolume
-            + settings.fraction(of: noise) * (settings.loudVolume - settings.quietVolume)
-        return min(max(mapped + offset, 0), settings.loudVolume)
+        return min(max(volumeForRoom(noise) + offset, 0), settings.loudVolume)
+    }
+
+    private func volumeForRoom(_ noise: Float) -> Float {
+        settings.quietVolume + settings.fraction(of: noise) * (settings.loudVolume - settings.quietVolume)
     }
 
     /// Reacts only when the reading changes, because iOS can report a stale volume in the background.
@@ -127,7 +134,10 @@ struct VolumeTuner {
         guard abs(reading - lastReading) > Self.sameVolumeTolerance,
               !recentVolumes.contains(where: { abs($0 - reading) <= Self.sameVolumeTolerance })
         else { return }
-        offset += reading - volume
+        // Count only what fits under the loud end. The rest is never applied, and would swallow the next press down.
+        let headroom = noise.map { settings.loudVolume - volumeForRoom($0) } ?? .infinity
+        offset = min(min(offset, headroom) + reading - volume, headroom)
+        offsetAge = 0
         volume = reading
         recentVolumes = []
     }
