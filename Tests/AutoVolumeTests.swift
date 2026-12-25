@@ -60,6 +60,42 @@ struct AutoVolumeTests {
         #expect(auto.status == .off)
     }
 
+    @Test func speakerAndHeadphonesKeepTheirOwnRange() {
+        var output = AudioOutput.speaker
+        func switchTo(_ new: AudioOutput) {
+            output = new
+            NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil)
+        }
+        let auto = AutoVolume(defaults: defaults, currentOutput: { output })
+        auto.settings.setLoudVolume(0.9)
+
+        switchTo(.headphones)
+        #expect(auto.output == .headphones)
+        #expect(abs(auto.settings.loudVolume - 0.9) < 0.001, "starts from the speaker's range")
+        auto.settings.setLoudVolume(0.5)
+        auto.settings.quietNoise = -62
+
+        switchTo(.speaker)
+        #expect(abs(auto.settings.loudVolume - 0.9) < 0.001)
+        #expect(auto.settings.quietNoise == -62, "quiet is about the room, so it is shared")
+
+        output = .headphones
+        let reopened = AutoVolume(defaults: defaults, currentOutput: { output })
+        #expect(abs(reopened.settings.loudVolume - 0.5) < 0.001)
+        #expect(reopened.settings.quietNoise == -62)
+    }
+
+    @Test func headphonesNeverChangeTheSpeakersRange() {
+        var output = AudioOutput.headphones
+        let auto = AutoVolume(defaults: defaults, currentOutput: { output })
+        auto.settings = VolumeSettings(quietNoise: -62, quietVolume: 0.1, loudVolume: 0.3)
+
+        output = .speaker
+        NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil)
+        #expect(auto.settings == VolumeSettings(quietNoise: -62))
+        #expect(AutoVolume(defaults: defaults, currentOutput: { output }).settings == auto.settings)
+    }
+
     @Test(.enabled(if: isSimulator && AVAudioApplication.shared.recordPermission == .granted))
     func staysPausedUntilTheUserResumes() async throws {
         let auto = AutoVolume(defaults: defaults)

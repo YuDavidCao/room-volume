@@ -11,13 +11,15 @@ final class AutoVolume {
         case failed(NoiseMonitorError)
     }
 
-    private static let settingsKey = "settings"
+    private static let settingsKeys: [AudioOutput: String] = [.speaker: "settings", .headphones: "settings.headphones"]
     private static let wasOnKey = "wasOn"
     private static let levelsPerDecision = 3
     /// About three seconds of iOS reporting a different volume from the one we set.
     private static let ignoredDecisionLimit = 10
     /// About three seconds. iOS's "another app is playing" answer flickers, so one "no" is not enough.
     private static let silentDecisionsNeeded = 10
+    /// About a second. Each output has its own system volume, and iOS takes a moment to report the new one.
+    private static let settlingDecisionsAfterSwitch = 4
     private static let confirmTolerance: Float = 0.04
 
     private(set) var status = Status.off
@@ -28,23 +30,27 @@ final class AutoVolume {
     /// The phone is playing and would mistake its own sound for noise, so the volume stays where it is.
     private(set) var isHolding = false
 
+    /// The settings for the output in use.
     var settings: VolumeSettings {
         didSet {
             tuner?.settings = settings
-            if let data = try? JSONEncoder().encode(settings) {
-                defaults.set(data, forKey: Self.settingsKey)
-            }
+            saveSettings()
         }
     }
+    private(set) var output: AudioOutput
 
     let systemVolume = SystemVolume()
     private let defaults: UserDefaults
+    private let currentOutput: () -> AudioOutput
     private let monitor = NoiseMonitor()
     private let liveStatus = LiveStatus()
     private var tuner: VolumeTuner?
     private var listening: Task<Void, Never>?
     private var ignoredDecisions = 0
     private var silentDecisions = 0
+    private var settlingDecisions = 0
+    /// False until the mic has worked once since the user turned this on.
+    private var hasListened = false
 
     var isOn: Bool {
         switch status {
@@ -53,12 +59,46 @@ final class AutoVolume {
         }
     }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, currentOutput: @escaping () -> AudioOutput = { .current }) {
         self.defaults = defaults
-        let saved = defaults.data(forKey: Self.settingsKey)
-            .flatMap { try? JSONDecoder().decode(VolumeSettings.self, from: $0) }
-        settings = saved.flatMap { $0.isValid ? $0 : nil } ?? VolumeSettings()
+        self.currentOutput = currentOutput
+        let output = currentOutput()
+        self.output = output
+        settings = Self.savedSettings(for: output, in: defaults)
+            ?? Self.savedSettings(for: .speaker, in: defaults) ?? VolumeSettings()
         observeAudioSession()
+    }
+
+    private static func savedSettings(for output: AudioOutput, in defaults: UserDefaults) -> VolumeSettings? {
+        guard let key = settingsKeys[output], let data = defaults.data(forKey: key),
+              let saved = try? JSONDecoder().decode(VolumeSettings.self, from: data), saved.isValid
+        else { return nil }
+        return saved
+    }
+
+    private func saveSettings() {
+        for (output, key) in Self.settingsKeys {
+            var saved = settings
+            if output != self.output {
+                // The range stays theirs, but what counts as quiet and loud is about the room, so it is shared.
+                guard let theirs = Self.savedSettings(for: output, in: defaults)
+                    ?? (output == .speaker ? VolumeSettings() : nil) else { continue }
+                (saved.quietVolume, saved.loudVolume) = (theirs.quietVolume, theirs.loudVolume)
+            }
+            if let data = try? JSONEncoder().encode(saved) { defaults.set(data, forKey: key) }
+        }
+    }
+
+    private func switchOutput() {
+        let new = currentOutput()
+        guard new != output else { return }
+        output = new
+        // The first time with headphones, start from the range of the speaker.
+        settings = Self.savedSettings(for: new, in: defaults) ?? settings
+        tuner = nil
+        noise = nil
+        offset = 0
+        settlingDecisions = Self.settlingDecisionsAfterSwitch
     }
 
     /// iOS only lets an app start the mic while it is open, so this runs when the app opens.
@@ -69,6 +109,7 @@ final class AutoVolume {
     func turnOn() {
         guard !isOn else { return }
         defaults.set(true, forKey: Self.wasOnKey)
+        hasListened = false
         tuner = nil
         offset = 0
         listen()
@@ -86,6 +127,7 @@ final class AutoVolume {
         guard isOn else { return }
         stopListening()
         // The volume may change while paused, so start fresh afterwards.
+        hasListened = false
         tuner = nil
         offset = 0
         status = .paused
@@ -120,7 +162,9 @@ final class AutoVolume {
             do {
                 let levels = try await monitor.start()
                 guard !Task.isCancelled else { return monitor.stop() }
-                if tuner == nil { tuner = VolumeTuner(settings: settings, volume: systemVolume.current) }
+                hasListened = true
+                // iOS may not report outputs that changed while the app was not listening.
+                switchOutput()
                 status = .listening
                 var count = 0
                 for await level in levels {
@@ -133,7 +177,7 @@ final class AutoVolume {
                 stopListening()
                 // After a call iOS may refuse the mic until the app is opened again, so stay on and retry then.
                 let reason = error as? NoiseMonitorError ?? .noMicrophone
-                status = tuner == nil ? .failed(reason) : .interrupted
+                status = !hasListened ? .failed(reason) : .interrupted
                 if isOn { showLiveStatus(now: true) } else { liveStatus.end() }
             }
         }
@@ -153,7 +197,11 @@ final class AutoVolume {
     private func decide() {
         silentDecisions = monitor.hearsOwnSpeaker ? 0 : silentDecisions + 1
         isHolding = silentDecisions < Self.silentDecisionsNeeded
-        guard var next = tuner else { return }
+        guard settlingDecisions == 0 else {
+            settlingDecisions -= 1
+            return
+        }
+        var next = tuner ?? VolumeTuner(settings: settings, volume: systemVolume.current)
         let reading = systemVolume.current
         let command = next.nextVolume(reading: reading)
         tuner = next
@@ -194,6 +242,11 @@ final class AutoVolume {
         }
         _ = center.addObserver(forName: PauseIntent.requested, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.pause() }
+        }
+        _ = center.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.switchOutput() }
         }
         for name in [Notification.Name.AVAudioEngineConfigurationChange, AVAudioSession.mediaServicesWereResetNotification] {
             _ = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
