@@ -36,10 +36,11 @@ struct VolumeRangeBar: View {
             // The bar always runs from silent on the left to full on the right, like the system volume.
             .environment(\.layoutDirection, .leftToRight)
 
-            HStack(alignment: .top) {
-                Text("\(Image(systemName: "moon.fill")) Quiet \(settings.quietVolume.percent)")
-                Spacer()
-                Text("\(Image(systemName: "megaphone.fill")) Loud \(settings.loudVolume.percent)")
+            let quiet = Text("\(Image(systemName: "moon.fill")) Quiet \(settings.quietVolume.percent)")
+            let loud = Text("\(Image(systemName: "megaphone.fill")) Loud \(settings.loudVolume.percent)")
+            ViewThatFits(in: .horizontal) {
+                HStack { quiet; Spacer(); loud }
+                VStack(alignment: .leading) { quiet; loud }.frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(.subheadline)
             .monospacedDigit()
