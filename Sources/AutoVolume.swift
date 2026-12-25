@@ -1,0 +1,176 @@
+import AVFoundation
+import Observation
+import UIKit
+
+@Observable @MainActor
+final class AutoVolume {
+    enum Status: Equatable {
+        case off, starting, listening, interrupted
+        case failed(String)
+    }
+
+    private static let settingsKey = "settings"
+    private static let levelsPerDecision = 3
+    /// About three seconds of iOS reporting a different volume from the one we set.
+    private static let ignoredDecisionLimit = 10
+    /// About three seconds. iOS's "another app is playing" answer flickers, so one "no" is not enough.
+    private static let silentDecisionsNeeded = 10
+    private static let confirmTolerance: Float = 0.04
+
+    private(set) var status = Status.off
+    private(set) var noise: Float?
+    private(set) var volume: Float = 0
+    private(set) var offset: Float = 0
+    private(set) var isVolumeIgnored = false
+    /// The phone is playing and would mistake its own sound for noise, so the volume stays where it is.
+    private(set) var isHolding = false
+
+    var settings: VolumeSettings {
+        didSet {
+            tuner?.settings = settings
+            if let data = try? JSONEncoder().encode(settings) {
+                UserDefaults.standard.set(data, forKey: Self.settingsKey)
+            }
+        }
+    }
+
+    let systemVolume = SystemVolume()
+    private let monitor = NoiseMonitor()
+    private var tuner: VolumeTuner?
+    private var listening: Task<Void, Never>?
+    private var ignoredDecisions = 0
+    private var silentDecisions = 0
+
+    var isOn: Bool {
+        switch status {
+        case .starting, .listening, .interrupted: true
+        case .off, .failed: false
+        }
+    }
+
+    init() {
+        let saved = UserDefaults.standard.data(forKey: Self.settingsKey)
+            .flatMap { try? JSONDecoder().decode(VolumeSettings.self, from: $0) }
+        settings = saved.flatMap { $0.isValid ? $0 : nil } ?? VolumeSettings()
+        observeAudioSession()
+    }
+
+    func turnOn() {
+        guard !isOn else { return }
+        tuner = nil
+        offset = 0
+        listen()
+    }
+
+    func turnOff() {
+        stopListening()
+        status = .off
+        // Lets other apps go back to their normal audio setup; failing here changes nothing for the user.
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    func clearOffset() {
+        tuner?.clearOffset()
+        offset = 0
+    }
+
+    private func listen() {
+        stopListening()
+        status = .starting
+        listening = Task {
+            do {
+                let levels = try await monitor.start()
+                guard !Task.isCancelled else { return monitor.stop() }
+                if tuner == nil { tuner = VolumeTuner(settings: settings, volume: systemVolume.current) }
+                status = .listening
+                var count = 0
+                for await level in levels {
+                    if !isHolding { tuner?.hear(level) }
+                    count += 1
+                    if count.isMultiple(of: Self.levelsPerDecision) { decide() }
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                stopListening()
+                // After a call iOS may refuse the mic until the app is opened again, so stay on and retry then.
+                let reason = error as? NoiseMonitorError ?? .noMicrophone
+                status = tuner == nil ? .failed(reason.localizedDescription) : .interrupted
+            }
+        }
+    }
+
+    private func stopListening() {
+        listening?.cancel()
+        listening = nil
+        monitor.stop()
+        noise = nil
+        ignoredDecisions = 0
+        isVolumeIgnored = false
+        isHolding = false
+        silentDecisions = Self.silentDecisionsNeeded
+    }
+
+    private func decide() {
+        silentDecisions = monitor.hearsOwnSpeaker ? 0 : silentDecisions + 1
+        isHolding = silentDecisions < Self.silentDecisionsNeeded
+        guard var next = tuner else { return }
+        let reading = systemVolume.current
+        let command = next.nextVolume(reading: reading)
+        tuner = next
+        noise = next.noise
+        volume = next.volume
+        offset = next.offset
+        if let command { systemVolume.set(command) }
+        checkVolumeIsObeyed(reading: reading)
+    }
+
+    /// Only in the foreground: iOS can report an old volume to apps in the background.
+    private func checkVolumeIsObeyed(reading: Float) {
+        guard UIApplication.shared.applicationState == .active else { return }
+        ignoredDecisions = abs(reading - volume) > Self.confirmTolerance ? ignoredDecisions + 1 : 0
+        isVolumeIgnored = ignoredDecisions >= Self.ignoredDecisionLimit
+    }
+
+    private func observeAudioSession() {
+        let center = NotificationCenter.default
+        // AutoVolume lives as long as the app, so these observers are never removed.
+        _ = center.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
+                .flatMap(AVAudioSession.InterruptionType.init)
+            MainActor.assumeIsolated { self?.handleInterruption(type) }
+        }
+        _ = center.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.resumeIfInterrupted() }
+        }
+        for name in [Notification.Name.AVAudioEngineConfigurationChange, AVAudioSession.mediaServicesWereResetNotification] {
+            _ = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.restartIfStopped() }
+            }
+        }
+    }
+
+    private func resumeIfInterrupted() {
+        guard status == .interrupted else { return }
+        listen()
+    }
+
+    private func handleInterruption(_ type: AVAudioSession.InterruptionType?) {
+        guard isOn else { return }
+        if type == .began {
+            stopListening()
+            status = .interrupted
+        } else {
+            listen()
+        }
+    }
+
+    /// iOS stops the mic when headphones connect or disconnect.
+    private func restartIfStopped() {
+        guard status == .listening, !monitor.isRunning else { return }
+        listen()
+    }
+}

@@ -1,0 +1,80 @@
+import Foundation
+import Testing
+@testable import RoomVolume
+
+struct VolumeTunerTests {
+    private let quietRoom: Float = -60
+    private let loudRoom: Float = -20
+
+    /// Plays `seconds` of sound into the tuner the way the app does: 10 levels a second, a decision every 3.
+    private func run(
+        _ tuner: inout VolumeTuner, seconds: Int, reading: Float? = nil, level: (Int, Float) -> Float
+    ) {
+        for i in 0..<(seconds * 10) {
+            tuner.hear(level(i, tuner.volume))
+            if i % 3 == 0 { _ = tuner.nextVolume(reading: reading ?? tuner.volume) }
+        }
+    }
+
+    @Test func followsNoiseUpAndDownWithinTheRange() {
+        var tuner = VolumeTuner(settings: .init(), volume: 0.5)
+        run(&tuner, seconds: 10) { _, _ in quietRoom }
+        #expect(abs(tuner.volume - 0.3) < 0.01)
+        run(&tuner, seconds: 10) { _, _ in loudRoom }
+        #expect(abs(tuner.volume - 0.7) < 0.01)
+        run(&tuner, seconds: 10) { _, _ in quietRoom }
+        #expect(abs(tuner.volume - 0.3) < 0.01)
+    }
+
+    @Test func ignoresShortBangs() {
+        var tuner = VolumeTuner(settings: .init(), volume: 0.3)
+        run(&tuner, seconds: 10) { i, _ in i % 10 < 3 ? loudRoom : quietRoom }
+        #expect(abs(tuner.volume - 0.3) < 0.01)
+    }
+
+    @Test func holdsStillWhenNoiseWobbles() {
+        var tuner = VolumeTuner(settings: .init(), volume: 0.5)
+        run(&tuner, seconds: 10) { _, _ in -40 }
+        let settled = tuner.volume
+        for i in 0..<100 {
+            tuner.hear(i % 2 == 0 ? -41 : -39)
+            #expect(tuner.nextVolume(reading: settled) == nil)
+        }
+    }
+
+    /// The speaker leaks into the mic, so a louder volume looks like more noise. It must not run away.
+    @Test func comesBackDownWhileItsOwnSpeakerIsPlaying() {
+        func heard(room: Float, volume: Float) -> Float {
+            let leak = -45 + 50 * (volume - 0.5)
+            return 10 * log10(pow(10, room / 10) + pow(10, leak / 10))
+        }
+        var tuner = VolumeTuner(settings: .init(), volume: 0.3)
+        run(&tuner, seconds: 15) { _, volume in heard(room: loudRoom, volume: volume) }
+        #expect(abs(tuner.volume - 0.7) < 0.01)
+        run(&tuner, seconds: 30) { _, volume in heard(room: quietRoom, volume: volume) }
+        #expect(tuner.volume <= 0.45)
+    }
+
+    @Test func keepsTheUsersOwnAdjustment() {
+        var tuner = VolumeTuner(settings: .init(), volume: 0.3)
+        run(&tuner, seconds: 5) { _, _ in quietRoom }
+        _ = tuner.nextVolume(reading: 0.5)
+        #expect(abs(tuner.offset - 0.2) < 0.01)
+        run(&tuner, seconds: 5) { _, _ in quietRoom }
+        #expect(abs(tuner.volume - 0.5) < 0.01)
+    }
+
+    @Test func neverGoesAboveTheMaximum() {
+        var tuner = VolumeTuner(settings: .init(), volume: 0.3)
+        _ = tuner.nextVolume(reading: 0.9)
+        run(&tuner, seconds: 10) { _, _ in loudRoom }
+        #expect(tuner.volume <= 0.7 + 0.001)
+    }
+
+    @Test func staleReadingInTheBackgroundIsNotAManualChange() {
+        var tuner = VolumeTuner(settings: .init(), volume: 0.3)
+        run(&tuner, seconds: 10, reading: 0.3) { _, _ in loudRoom }
+        #expect(tuner.offset == 0)
+        #expect(abs(tuner.volume - 0.7) < 0.01)
+    }
+}
