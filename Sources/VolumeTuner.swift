@@ -21,6 +21,16 @@ struct VolumeSettings: Codable, Equatable {
 
     var isValid: Bool { loudNoise - quietNoise >= Self.minimumNoiseGap && quietVolume < loudVolume }
 
+    var hasCustomNoise: Bool {
+        let standard = VolumeSettings()
+        return quietNoise != standard.quietNoise || loudNoise != standard.loudNoise
+    }
+
+    mutating func resetNoise() {
+        let standard = VolumeSettings()
+        (quietNoise, loudNoise) = (standard.quietNoise, standard.loudNoise)
+    }
+
     /// The two ends stop before each other, so quiet is never louder than loud.
     mutating func setQuietVolume(_ volume: Float) {
         quietVolume = min(Self.snapped(volume), Self.snapped(loudVolume - Self.minimumRange))

@@ -44,6 +44,14 @@ struct VolumeTunerTests {
         #expect(settings.isValid)
     }
 
+    @Test func resettingNoiseKeepsTheVolumeRange() {
+        var settings = VolumeSettings(quietNoise: -60, loudNoise: -30, quietVolume: 0.2, loudVolume: 0.9)
+        #expect(settings.hasCustomNoise)
+        settings.resetNoise()
+        #expect(!settings.hasCustomNoise)
+        #expect(settings.quietVolume == 0.2 && settings.loudVolume == 0.9)
+    }
+
     @Test func ignoresShortBangs() {
         var tuner = VolumeTuner(settings: .init(), volume: 0.3)
         run(&tuner, seconds: 10) { i, _ in i % 10 < 3 ? loudRoom : quietRoom }
