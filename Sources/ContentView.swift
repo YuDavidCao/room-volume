@@ -18,7 +18,7 @@ struct ContentView: View {
                 }
                 Section {
                 } footer: {
-                    Text("Volume never goes above \(autoVolume.settings.loudVolume.percent). Keep the app open in the background: swiping it away stops it. Sound is only measured, never recorded.")
+                    Text("Volume never goes above \(autoVolume.settings.loudVolume.percent). Keep the app open in the background: swiping it away stops it until you open it again. Sound is only measured, never recorded.")
                 }
             }
             .navigationTitle("Room Volume")

@@ -41,3 +41,5 @@ schemes:
         RoomVolume: all
     test:
       targets: [RoomVolumeTests]
+      environmentVariables:
+        IS_TESTING: "1"
