@@ -6,13 +6,13 @@ struct VolumeTunerTests {
     private let quietRoom: Float = -60
     private let loudRoom: Float = -20
 
-    /// Plays `seconds` of sound into the tuner the way the app does: 10 levels a second, a decision every 3.
+    /// Plays `seconds` of sound into the tuner the way the app does: 10 levels and decisions a second.
     private func run(
         _ tuner: inout VolumeTuner, seconds: Int, reading: Float? = nil, level: (Int, Float) -> Float
     ) {
         for i in 0..<(seconds * 10) {
             tuner.hear(level(i, tuner.volume))
-            if i % 3 == 0 { _ = tuner.nextVolume(reading: reading ?? tuner.volume) }
+            _ = tuner.nextVolume(reading: reading ?? tuner.volume)
         }
     }
 
@@ -79,6 +79,33 @@ struct VolumeTunerTests {
         #expect(abs(tuner.volume - 0.7) < 0.01)
         run(&tuner, seconds: 30) { _, volume in heard(room: quietRoom, volume: volume) }
         #expect(tuner.volume <= 0.45)
+    }
+
+    @Test func glidesInSmallSteps() {
+        var tuner = VolumeTuner(settings: .init(), volume: 0.3)
+        var biggestStep: Float = 0
+        for _ in 0..<100 {
+            tuner.hear(loudRoom)
+            let before = tuner.volume
+            _ = tuner.nextVolume(reading: before)
+            biggestStep = max(biggestStep, abs(tuner.volume - before))
+        }
+        #expect(abs(tuner.volume - 0.7) < 0.01)
+        #expect(biggestStep < 0.011)
+    }
+
+    /// iOS may report the volume late, or rounded to 5%. Neither is the user pressing a button, a real press is.
+    @Test func tellsButtonPressesFromLateAndRoundedReadings() {
+        var tuner = VolumeTuner(settings: .init(), volume: 0.3)
+        var late: [Float] = [0.3, 0.3]
+        for _ in 0..<100 {
+            tuner.hear(loudRoom)
+            _ = tuner.nextVolume(reading: (late.removeFirst() * 20).rounded() / 20)
+            late.append(tuner.volume)
+        }
+        #expect(tuner.offset == 0)
+        _ = tuner.nextVolume(reading: 0.7 - 0.0625)
+        #expect(abs(tuner.offset + 0.0625) < 0.01)
     }
 
     @Test func keepsTheUsersOwnAdjustment() {

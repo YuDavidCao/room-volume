@@ -59,21 +59,27 @@ struct VolumeSettings: Codable, Equatable {
 
 /// Decides what the volume should be. Pure logic: it never touches the mic or the speaker.
 struct VolumeTuner {
-    static let step: Float = 0.05
-    /// Below one full step, so the end of the range is reachable without flickering between two steps.
-    private static let moveThreshold: Float = step * 0.8
-    private static let sameVolumeTolerance: Float = 0.02
+    /// The most the volume moves per decision. Ten small steps a second sound like a glide, not like jumps.
+    private static let step: Float = 0.01
+    /// Starting to move takes a clear difference, so a wobbling room leaves the volume alone. Once moving, it goes
+    /// all the way.
+    private static let startDistance: Float = 0.04
+    private static let arrivedDistance: Float = 0.005
+    /// Wide enough for iOS rounding the volume it reports, narrower than one press of a volume button (0.0625).
+    private static let sameVolumeTolerance: Float = 0.03
     private static let windowSize = 30
     private static let minimumLevels = 10
     private static let floorPercentile = 0.2
-    private static let rememberedCommands = 3
+    private static let rememberedVolumes = 5
 
     var settings: VolumeSettings
     /// How far the user has moved the volume with the buttons, relative to what we picked.
     private(set) var offset: Float = 0
     private(set) var volume: Float
     private var lastReading: Float
-    private var recentCommands: [Float] = []
+    /// What we asked for in the last half second. iOS reports a change a little late.
+    private var recentVolumes: [Float] = []
+    private var isMoving = false
     private var levels: [Float] = []
 
     init(settings: VolumeSettings, volume: Float) {
@@ -96,14 +102,16 @@ struct VolumeTuner {
 
     mutating func clearOffset() { offset = 0 }
 
-    /// Returns the volume to set now, or nil to leave it alone. `reading` is what iOS reports.
+    /// Call ten times a second. Returns the volume to set now, or nil to leave it alone. `reading` is what iOS reports.
     mutating func nextVolume(reading: Float) -> Float? {
         noteManualChange(reading)
-        guard let target, abs(target - volume) >= Self.moveThreshold else { return nil }
+        defer { recentVolumes = (recentVolumes + [volume]).suffix(Self.rememberedVolumes) }
+        guard let target else { return nil }
 
-        let moved = volume + (target > volume ? Self.step : -Self.step)
-        volume = min(max((moved / Self.step).rounded() * Self.step, 0), 1)
-        recentCommands = (recentCommands + [volume]).suffix(Self.rememberedCommands)
+        let distance = target - volume
+        isMoving = abs(distance) >= (isMoving ? Self.arrivedDistance : Self.startDistance)
+        guard isMoving else { return nil }
+        volume += min(max(distance, -Self.step), Self.step)
         return volume
     }
 
@@ -116,11 +124,12 @@ struct VolumeTuner {
 
     /// Reacts only when the reading changes, because iOS can report a stale volume in the background.
     private mutating func noteManualChange(_ reading: Float) {
-        guard abs(reading - lastReading) > Self.sameVolumeTolerance else { return }
-        lastReading = reading
-        guard !recentCommands.contains(where: { abs($0 - reading) <= Self.sameVolumeTolerance }) else { return }
+        defer { lastReading = reading }
+        guard abs(reading - lastReading) > Self.sameVolumeTolerance,
+              !recentVolumes.contains(where: { abs($0 - reading) <= Self.sameVolumeTolerance })
+        else { return }
         offset += reading - volume
         volume = reading
-        recentCommands = []
+        recentVolumes = []
     }
 }
