@@ -7,10 +7,36 @@ private let isSimulator = ProcessInfo.processInfo.environment["SIMULATOR_UDID"] 
 
 /// Silent. Simulator only, because on a real iPhone it would move the volume.
 @MainActor
-struct InterruptionTests {
+@Suite(.serialized)
+struct AutoVolumeTests {
+    /// Its own storage, so tests never touch the user's settings.
+    private let defaults: UserDefaults
+
+    init() throws {
+        defaults = try #require(UserDefaults(suiteName: "AutoVolumeTests-\(UUID().uuidString)"))
+    }
+
+    @Test(.enabled(if: isSimulator && AVAudioApplication.shared.recordPermission == .granted))
+    func turnsBackOnOnlyIfLeftOn() {
+        let first = AutoVolume(defaults: defaults)
+        first.turnOnIfLeftOn()
+        #expect(!first.isOn)
+        first.turnOn()
+
+        let reopened = AutoVolume(defaults: defaults)
+        reopened.turnOnIfLeftOn()
+        #expect(reopened.isOn)
+        reopened.turnOff()
+
+        let reopenedAgain = AutoVolume(defaults: defaults)
+        reopenedAgain.turnOnIfLeftOn()
+        #expect(!reopenedAgain.isOn)
+        first.turnOff()
+    }
+
     @Test(.enabled(if: isSimulator && AVAudioApplication.shared.recordPermission == .granted))
     func pausesForACallAndResumes() async throws {
-        let auto = AutoVolume()
+        let auto = AutoVolume(defaults: defaults)
         auto.turnOn()
         try await wait { auto.status == .listening }
 

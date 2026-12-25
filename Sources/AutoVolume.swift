@@ -10,6 +10,7 @@ final class AutoVolume {
     }
 
     private static let settingsKey = "settings"
+    private static let wasOnKey = "wasOn"
     private static let levelsPerDecision = 3
     /// About three seconds of iOS reporting a different volume from the one we set.
     private static let ignoredDecisionLimit = 10
@@ -29,12 +30,13 @@ final class AutoVolume {
         didSet {
             tuner?.settings = settings
             if let data = try? JSONEncoder().encode(settings) {
-                UserDefaults.standard.set(data, forKey: Self.settingsKey)
+                defaults.set(data, forKey: Self.settingsKey)
             }
         }
     }
 
     let systemVolume = SystemVolume()
+    private let defaults: UserDefaults
     private let monitor = NoiseMonitor()
     private var tuner: VolumeTuner?
     private var listening: Task<Void, Never>?
@@ -48,21 +50,29 @@ final class AutoVolume {
         }
     }
 
-    init() {
-        let saved = UserDefaults.standard.data(forKey: Self.settingsKey)
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let saved = defaults.data(forKey: Self.settingsKey)
             .flatMap { try? JSONDecoder().decode(VolumeSettings.self, from: $0) }
         settings = saved.flatMap { $0.isValid ? $0 : nil } ?? VolumeSettings()
         observeAudioSession()
     }
 
+    /// iOS only lets an app start the mic while it is open, so this runs when the app opens.
+    func turnOnIfLeftOn() {
+        if defaults.bool(forKey: Self.wasOnKey) { turnOn() }
+    }
+
     func turnOn() {
         guard !isOn else { return }
+        defaults.set(true, forKey: Self.wasOnKey)
         tuner = nil
         offset = 0
         listen()
     }
 
     func turnOff() {
+        defaults.set(false, forKey: Self.wasOnKey)
         stopListening()
         status = .off
         // Lets other apps go back to their normal audio setup; failing here changes nothing for the user.
