@@ -1,5 +1,12 @@
 import Foundation
 
+/// How noisy the room is, in words a person would use.
+enum Loudness: String {
+    case quiet = "Quiet"
+    case moderate = "Moderate"
+    case loud = "Loud"
+}
+
 struct VolumeSettings: Codable, Equatable {
     static let minimumNoiseGap: Float = 10
 
@@ -11,6 +18,19 @@ struct VolumeSettings: Codable, Equatable {
 
     var maximumVolume: Float { max(quietVolume, loudVolume) }
     var isValid: Bool { loudNoise - quietNoise >= Self.minimumNoiseGap }
+
+    /// Where a noise level sits between the user's quiet place (0) and loud place (1).
+    func fraction(of noise: Float) -> Float {
+        min(max((noise - quietNoise) / (loudNoise - quietNoise), 0), 1)
+    }
+
+    func loudness(of noise: Float) -> Loudness {
+        switch fraction(of: noise) {
+        case ..<(1 / 3): .quiet
+        case ..<(2 / 3): .moderate
+        default: .loud
+        }
+    }
 }
 
 /// Decides what the volume should be. Pure logic: it never touches the mic or the speaker.
@@ -65,9 +85,8 @@ struct VolumeTuner {
 
     private var target: Float? {
         guard let noise else { return nil }
-        let loudness = (noise - settings.quietNoise) / (settings.loudNoise - settings.quietNoise)
         let mapped = settings.quietVolume
-            + min(max(loudness, 0), 1) * (settings.loudVolume - settings.quietVolume)
+            + settings.fraction(of: noise) * (settings.loudVolume - settings.quietVolume)
         return min(max(mapped + offset, 0), settings.maximumVolume)
     }
 

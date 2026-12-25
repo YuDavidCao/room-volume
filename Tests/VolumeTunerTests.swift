@@ -26,6 +26,11 @@ struct VolumeTunerTests {
         #expect(abs(tuner.volume - 0.3) < 0.01)
     }
 
+    @Test(arguments: [(-70 as Float, Loudness.quiet), (-50, .quiet), (-40, .moderate), (-30, .loud), (0, .loud)])
+    func putsNoiseIntoWords(noise: Float, expected: Loudness) {
+        #expect(VolumeSettings().loudness(of: noise) == expected)
+    }
+
     @Test func ignoresShortBangs() {
         var tuner = VolumeTuner(settings: .init(), volume: 0.3)
         run(&tuner, seconds: 10) { i, _ in i % 10 < 3 ? loudRoom : quietRoom }

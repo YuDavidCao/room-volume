@@ -37,8 +37,6 @@ struct ContentView: View {
 
 private struct LiveSection: View {
     let autoVolume: AutoVolume
-    /// Range shown by the noise bar, in dBFS.
-    private static let noiseRange: ClosedRange<Float> = -70...0
 
     var body: some View {
         Section {
@@ -48,8 +46,11 @@ private struct LiveSection: View {
             .font(.headline)
 
             if let noise = autoVolume.noise {
-                LevelRow(title: "Room noise", symbol: "ear", value: Self.fraction(noise))
-                LevelRow(title: "Volume", symbol: "speaker.wave.2", value: autoVolume.volume)
+                VStack(alignment: .leading) {
+                    Text("\(autoVolume.settings.loudness(of: noise).rawValue) room").font(.title2.bold())
+                    Text("Volume \(autoVolume.volume.percent)").foregroundStyle(.secondary).monospacedDigit()
+                }
+                .accessibilityElement(children: .combine)
             }
             if abs(autoVolume.offset) >= VolumeTuner.step / 2 {
                 LabeledContent("Your adjustment", value: autoVolume.offset.signedPercent)
@@ -79,25 +80,6 @@ private struct LiveSection: View {
             "This iPhone can't separate its own sound from the room, so the volume only adjusts while nothing is playing."
         case .listening: "Use the volume buttons any time. Your change is kept and added on top."
         }
-    }
-
-    private static func fraction(_ noise: Float) -> Float {
-        min(max((noise - noiseRange.lowerBound) / (noiseRange.upperBound - noiseRange.lowerBound), 0), 1)
-    }
-}
-
-private struct LevelRow: View {
-    let title: String
-    let symbol: String
-    let value: Float
-
-    var body: some View {
-        VStack(alignment: .leading) {
-            LabeledContent { Text(value.percent).monospacedDigit() } label: { Label(title, systemImage: symbol) }
-            ProgressView(value: value).accessibilityHidden(true)
-        }
-        .accessibilityElement(children: .combine)
-        .animation(.default, value: value)
     }
 }
 
