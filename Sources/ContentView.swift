@@ -23,6 +23,13 @@ struct ContentView: View {
                         : "This also covers Bluetooth speakers. The iPhone speaker keeps its own range.")
                 }
                 Section {
+                    Picker("Reaction speed", selection: $autoVolume.speed) {
+                        ForEach(ReactionSpeed.allCases, id: \.self) { Text($0.rawValue) }
+                    }
+                } footer: {
+                    Text(autoVolume.speed.explanation)
+                }
+                Section {
                 } footer: {
                     Text("Volume never goes above \(autoVolume.settings.loudVolume.percent). Keep the app open in the background: swiping it away stops it until you open it again. Sound is only measured, never recorded.")
                 }

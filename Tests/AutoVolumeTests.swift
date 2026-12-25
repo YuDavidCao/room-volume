@@ -74,6 +74,7 @@ struct AutoVolumeTests {
         #expect(abs(auto.settings.loudVolume - 0.9) < 0.001, "starts from the speaker's range")
         auto.settings.setLoudVolume(0.5)
         auto.settings.quietNoise = -62
+        auto.speed = .fast
 
         switchTo(.speaker)
         #expect(abs(auto.settings.loudVolume - 0.9) < 0.001)
@@ -83,6 +84,7 @@ struct AutoVolumeTests {
         let reopened = AutoVolume(defaults: defaults, currentOutput: { output })
         #expect(abs(reopened.settings.loudVolume - 0.5) < 0.001)
         #expect(reopened.settings.quietNoise == -62)
+        #expect(reopened.speed == .fast)
     }
 
     @Test func headphonesNeverChangeTheSpeakersRange() {
