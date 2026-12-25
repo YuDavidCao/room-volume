@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ContentView: View {
     @Bindable var autoVolume: AutoVolume
+    @State private var isSettingUp = false
 
     var body: some View {
         NavigationStack {
@@ -10,8 +11,10 @@ struct ContentView: View {
                 LiveSection(autoVolume: autoVolume)
                 Section("Volume range") {
                     VolumeRangeBar(settings: $autoVolume.settings, now: autoVolume.isOn ? autoVolume.volume : nil)
-                    noiseButton("Use this noise as quiet", \.quietNoise)
-                    noiseButton("Use this noise as loud", \.loudNoise)
+                    Button { isSettingUp = true } label: {
+                        LabeledContent("What counts as quiet", value: autoVolume.settings.hasCustomNoise ? "Set by you" : "Standard")
+                    }
+                    .tint(.primary)
                 }
                 Section {
                 } footer: {
@@ -20,14 +23,8 @@ struct ContentView: View {
             }
             .navigationTitle("Room Volume")
         }
+        .sheet(isPresented: $isSettingUp) { NoiseSetupView(autoVolume: autoVolume) }
         .background(HiddenVolumeView(view: autoVolume.systemVolume.view))
-    }
-
-    private func noiseButton(_ title: String, _ level: WritableKeyPath<VolumeSettings, Float>) -> some View {
-        var changed = autoVolume.settings
-        if let noise = autoVolume.noise { changed[keyPath: level] = noise }
-        return Button(title) { autoVolume.settings = changed }
-            .disabled(autoVolume.noise == nil || !changed.isValid)
     }
 }
 
