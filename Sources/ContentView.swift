@@ -8,19 +8,14 @@ struct ContentView: View {
         NavigationStack {
             Form {
                 LiveSection(autoVolume: autoVolume)
-                PlaceSection(
-                    title: "In a quiet place", volume: $autoVolume.settings.quietVolume,
-                    noise: autoVolume.noise,
-                    canSave: { with(\.quietNoise, $0).isValid },
-                    save: { autoVolume.settings = with(\.quietNoise, $0) })
-                PlaceSection(
-                    title: "In a loud place", volume: $autoVolume.settings.loudVolume,
-                    noise: autoVolume.noise,
-                    canSave: { with(\.loudNoise, $0).isValid },
-                    save: { autoVolume.settings = with(\.loudNoise, $0) })
+                Section("Volume range") {
+                    VolumeRangeBar(settings: $autoVolume.settings, now: autoVolume.isOn ? autoVolume.volume : nil)
+                    noiseButton("Use this noise as quiet", \.quietNoise)
+                    noiseButton("Use this noise as loud", \.loudNoise)
+                }
                 Section {
                 } footer: {
-                    Text("Volume never goes above \(autoVolume.settings.maximumVolume.percent). Keep the app open in the background: swiping it away stops it. Sound is only measured, never recorded.")
+                    Text("Volume never goes above \(autoVolume.settings.loudVolume.percent). Keep the app open in the background: swiping it away stops it. Sound is only measured, never recorded.")
                 }
             }
             .navigationTitle("Room Volume")
@@ -28,10 +23,11 @@ struct ContentView: View {
         .background(HiddenVolumeView(view: autoVolume.systemVolume.view))
     }
 
-    private func with(_ level: WritableKeyPath<VolumeSettings, Float>, _ noise: Float) -> VolumeSettings {
-        var copy = autoVolume.settings
-        copy[keyPath: level] = noise
-        return copy
+    private func noiseButton(_ title: String, _ level: WritableKeyPath<VolumeSettings, Float>) -> some View {
+        var changed = autoVolume.settings
+        if let noise = autoVolume.noise { changed[keyPath: level] = noise }
+        return Button(title) { autoVolume.settings = changed }
+            .disabled(autoVolume.noise == nil || !changed.isValid)
     }
 }
 
@@ -83,23 +79,6 @@ private struct LiveSection: View {
     }
 }
 
-private struct PlaceSection: View {
-    let title: String
-    @Binding var volume: Float
-    let noise: Float?
-    let canSave: (Float) -> Bool
-    let save: (Float) -> Void
-
-    var body: some View {
-        Section(title) {
-            LabeledContent("Volume", value: volume.percent)
-            Slider(value: $volume, in: 0...1, step: VolumeTuner.step) { Text("Volume, \(title.lowercased())") }
-            Button("Use the noise around me now") { if let noise { save(noise) } }
-                .disabled(!(noise.map(canSave) ?? false))
-        }
-    }
-}
-
 private struct HiddenVolumeView: UIViewRepresentable {
     let view: MPVolumeView
 
@@ -114,7 +93,7 @@ private struct HiddenVolumeView: UIViewRepresentable {
     func updateUIView(_ view: MPVolumeView, context: Context) {}
 }
 
-private extension Float {
+extension Float {
     var percent: String { Double(self).formatted(.percent.precision(.fractionLength(0))) }
     var signedPercent: String {
         Double(self).formatted(.percent.precision(.fractionLength(0)).sign(strategy: .always()))

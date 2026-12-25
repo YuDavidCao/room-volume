@@ -9,6 +9,9 @@ enum Loudness: String {
 
 struct VolumeSettings: Codable, Equatable {
     static let minimumNoiseGap: Float = 10
+    static let rangeStep: Float = 0.05
+    /// Keeps both handles of the range bar reachable: closer than this, one covers the other.
+    static let minimumRange: Float = 0.1
 
     /// Microphone levels in dBFS: 0 is the loudest the mic can report, a silent room is around -60.
     var quietNoise: Float = -55
@@ -16,8 +19,19 @@ struct VolumeSettings: Codable, Equatable {
     var quietVolume: Float = 0.3
     var loudVolume: Float = 0.7
 
-    var maximumVolume: Float { max(quietVolume, loudVolume) }
-    var isValid: Bool { loudNoise - quietNoise >= Self.minimumNoiseGap }
+    var isValid: Bool { loudNoise - quietNoise >= Self.minimumNoiseGap && quietVolume < loudVolume }
+
+    /// The two ends stop before each other, so quiet is never louder than loud.
+    mutating func setQuietVolume(_ volume: Float) {
+        quietVolume = min(Self.snapped(volume), Self.snapped(loudVolume - Self.minimumRange))
+    }
+    mutating func setLoudVolume(_ volume: Float) {
+        loudVolume = max(Self.snapped(volume), Self.snapped(quietVolume + Self.minimumRange))
+    }
+
+    private static func snapped(_ volume: Float) -> Float {
+        min(max((volume / rangeStep).rounded() * rangeStep, 0), 1)
+    }
 
     /// Where a noise level sits between the user's quiet place (0) and loud place (1).
     func fraction(of noise: Float) -> Float {
@@ -87,7 +101,7 @@ struct VolumeTuner {
         guard let noise else { return nil }
         let mapped = settings.quietVolume
             + settings.fraction(of: noise) * (settings.loudVolume - settings.quietVolume)
-        return min(max(mapped + offset, 0), settings.maximumVolume)
+        return min(max(mapped + offset, 0), settings.loudVolume)
     }
 
     /// Reacts only when the reading changes, because iOS can report a stale volume in the background.
