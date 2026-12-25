@@ -59,20 +59,18 @@ struct VolumeSettings: Codable, Equatable {
 
 /// Decides what the volume should be. Pure logic: it never touches the mic or the speaker.
 struct VolumeTuner {
-    /// The most the volume moves per decision. Ten small steps a second sound like a glide, not like jumps.
-    private static let step: Float = 0.01
     /// Starting to move takes a clear difference, so a wobbling room leaves the volume alone. Once moving, it goes
     /// all the way.
     private static let startDistance: Float = 0.04
     private static let arrivedDistance: Float = 0.005
     /// Wide enough for iOS rounding the volume it reports, narrower than one press of a volume button (0.0625).
     private static let sameVolumeTolerance: Float = 0.03
-    private static let windowSize = 30
     private static let minimumLevels = 10
     private static let floorPercentile = 0.2
     private static let rememberedVolumes = 5
 
     var settings: VolumeSettings
+    var speed: ReactionSpeed
     /// How far the user has moved the volume with the buttons, relative to what we picked.
     private(set) var offset: Float = 0
     private(set) var volume: Float
@@ -82,8 +80,9 @@ struct VolumeTuner {
     private var isMoving = false
     private var levels: [Float] = []
 
-    init(settings: VolumeSettings, volume: Float) {
+    init(settings: VolumeSettings, speed: ReactionSpeed = .normal, volume: Float) {
         self.settings = settings
+        self.speed = speed
         self.volume = volume
         lastReading = volume
     }
@@ -97,7 +96,7 @@ struct VolumeTuner {
 
     mutating func hear(_ level: Float) {
         levels.append(level)
-        if levels.count > Self.windowSize { levels.removeFirst() }
+        levels = levels.suffix(speed.windowSize)
     }
 
     mutating func clearOffset() { offset = 0 }
@@ -111,7 +110,7 @@ struct VolumeTuner {
         let distance = target - volume
         isMoving = abs(distance) >= (isMoving ? Self.arrivedDistance : Self.startDistance)
         guard isMoving else { return nil }
-        volume += min(max(distance, -Self.step), Self.step)
+        volume += min(max(distance, -speed.step), speed.step)
         return volume
     }
 

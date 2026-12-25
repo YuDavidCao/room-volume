@@ -81,6 +81,23 @@ struct VolumeTunerTests {
         #expect(tuner.volume <= 0.45)
     }
 
+    @Test func reactsAtTheChosenSpeed() {
+        func secondsToReachLoud(_ speed: ReactionSpeed) -> Double {
+            var tuner = VolumeTuner(settings: .init(), speed: speed, volume: 0.3)
+            for _ in 0..<speed.windowSize { tuner.hear(quietRoom) }
+            var decisions = 0
+            while tuner.volume < 0.69, decisions < 1000 {
+                tuner.hear(loudRoom)
+                _ = tuner.nextVolume(reading: tuner.volume)
+                decisions += 1
+            }
+            return Double(decisions) / 10
+        }
+        #expect(secondsToReachLoud(.fast) < 4)
+        #expect((5...8).contains(secondsToReachLoud(.normal)))
+        #expect((12...16).contains(secondsToReachLoud(.relaxed)))
+    }
+
     @Test func glidesInSmallSteps() {
         var tuner = VolumeTuner(settings: .init(), volume: 0.3)
         var biggestStep: Float = 0

@@ -13,6 +13,7 @@ final class AutoVolume {
 
     private static let settingsKeys: [AudioOutput: String] = [.speaker: "settings", .headphones: "settings.headphones"]
     private static let wasOnKey = "wasOn"
+    private static let speedKey = "speed"
     // Decisions come ten times a second, one for each level from the mic.
     /// Three seconds of iOS reporting a different volume from the one we set.
     private static let ignoredDecisionLimit = 30
@@ -38,6 +39,12 @@ final class AutoVolume {
         }
     }
     private(set) var output: AudioOutput
+    var speed: ReactionSpeed {
+        didSet {
+            tuner?.speed = speed
+            defaults.set(speed.rawValue, forKey: Self.speedKey)
+        }
+    }
 
     let systemVolume = SystemVolume()
     private let defaults: UserDefaults
@@ -66,6 +73,7 @@ final class AutoVolume {
         self.output = output
         settings = Self.savedSettings(for: output, in: defaults)
             ?? Self.savedSettings(for: .speaker, in: defaults) ?? VolumeSettings()
+        speed = defaults.string(forKey: Self.speedKey).flatMap(ReactionSpeed.init) ?? .normal
         observeAudioSession()
     }
 
@@ -199,7 +207,7 @@ final class AutoVolume {
             settlingDecisions -= 1
             return
         }
-        var next = tuner ?? VolumeTuner(settings: settings, volume: systemVolume.current)
+        var next = tuner ?? VolumeTuner(settings: settings, speed: speed, volume: systemVolume.current)
         let reading = systemVolume.current
         let command = next.nextVolume(reading: reading)
         tuner = next
