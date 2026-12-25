@@ -9,12 +9,18 @@ struct ContentView: View {
         NavigationStack {
             Form {
                 LiveSection(autoVolume: autoVolume)
-                Section("Volume range") {
+                Section {
                     VolumeRangeBar(settings: $autoVolume.settings, now: autoVolume.noise == nil ? nil : autoVolume.volume)
                     Button { isSettingUp = true } label: {
                         LabeledContent("What counts as quiet", value: autoVolume.settings.hasCustomNoise ? "Set by you" : "Standard")
                     }
                     .tint(.primary)
+                } header: {
+                    Text(autoVolume.output == .speaker ? "Range for the iPhone speaker" : "Range for headphones")
+                } footer: {
+                    Text(autoVolume.output == .speaker
+                        ? "Headphones and Bluetooth speakers have their own range. Connect them to set it."
+                        : "This also covers Bluetooth speakers. The iPhone speaker keeps its own range.")
                 }
                 Section {
                 } footer: {
