@@ -6,7 +6,7 @@ import UIKit
 final class AutoVolume {
     enum Status: Equatable {
         case off, starting, listening, interrupted
-        case failed(String)
+        case failed(NoiseMonitorError)
     }
 
     private static let settingsKey = "settings"
@@ -69,6 +69,12 @@ final class AutoVolume {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
+    func tryAgain() {
+        // Start over from the volume iOS reports, or the app would think it is already where it should be.
+        if isVolumeIgnored { tuner = nil }
+        if isOn { listen() } else { turnOn() }
+    }
+
     func clearOffset() {
         tuner?.clearOffset()
         offset = 0
@@ -94,7 +100,7 @@ final class AutoVolume {
                 stopListening()
                 // After a call iOS may refuse the mic until the app is opened again, so stay on and retry then.
                 let reason = error as? NoiseMonitorError ?? .noMicrophone
-                status = tuner == nil ? .failed(reason.localizedDescription) : .interrupted
+                status = tuner == nil ? .failed(reason) : .interrupted
             }
         }
     }

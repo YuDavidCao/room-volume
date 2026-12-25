@@ -17,6 +17,11 @@ struct InterruptionTests {
         post(.began)
         #expect(auto.status == .interrupted)
         #expect(auto.isOn)
+        #expect(auto.summary.title == "Paused" && auto.summary.action == .resume)
+        auto.tryAgain()
+        try await wait { auto.status == .listening }
+
+        post(.began)
         post(.ended)
         try await wait { auto.status == .listening }
 
