@@ -60,6 +60,25 @@ struct AutoVolumeTests {
         #expect(auto.status == .off)
     }
 
+    @Test(.enabled(if: isSimulator && AVAudioApplication.shared.recordPermission == .granted))
+    func staysPausedUntilTheUserResumes() async throws {
+        let auto = AutoVolume(defaults: defaults)
+        auto.turnOn()
+        try await wait { auto.status == .listening }
+
+        NotificationCenter.default.post(name: PauseIntent.requested, object: nil)
+        #expect(auto.status == .paused)
+        #expect(auto.isOn)
+        // Neither opening the app nor the end of a call may switch the mic back on.
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        post(.ended)
+        #expect(auto.status == .paused)
+
+        auto.resumeIfPaused()
+        try await wait { auto.status == .listening }
+        auto.turnOff()
+    }
+
     private func post(_ type: AVAudioSession.InterruptionType) {
         NotificationCenter.default.post(
             name: AVAudioSession.interruptionNotification, object: nil,

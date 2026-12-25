@@ -14,16 +14,34 @@ targets:
   RoomVolume:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources: [Sources, Shared]
+    dependencies:
+      - target: RoomVolumeWidget
     info:
       path: Info.plist
       properties:
         CFBundleDisplayName: Room Volume
         UILaunchScreen: {}
         UIBackgroundModes: [audio]
+        NSSupportsLiveActivities: true
         NSMicrophoneUsageDescription: Room Volume listens to how loud your surroundings are so it can adjust the volume. Sound is measured on this iPhone and is never recorded or sent anywhere.
     settings:
       base:
+        TARGETED_DEVICE_FAMILY: "1"
+  RoomVolumeWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared]
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Room Volume
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        # An extension's id must start with the app's.
+        PRODUCT_BUNDLE_IDENTIFIER: com.yucao.RoomVolume.Widget
         TARGETED_DEVICE_FAMILY: "1"
   RoomVolumeTests:
     type: bundle.unit-test

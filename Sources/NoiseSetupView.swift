@@ -12,10 +12,10 @@ struct NoiseSetupView: View {
                     if let noise = autoVolume.noise {
                         ProgressView(value: Self.fraction(noise)) { Text("What the mic hears now") }
                             .animation(.default, value: noise)
-                    } else if autoVolume.isOn {
+                    } else if [.starting, .listening].contains(autoVolume.status) {
                         Text("Listening…").foregroundStyle(.secondary)
                     } else {
-                        Button("Start listening", action: autoVolume.turnOn)
+                        Button("Start listening", action: autoVolume.tryAgain)
                     }
                 } footer: {
                     Text("Do each step when you are in the right place. You can close this and come back.")
