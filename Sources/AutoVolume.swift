@@ -13,13 +13,13 @@ final class AutoVolume {
 
     private static let settingsKeys: [AudioOutput: String] = [.speaker: "settings", .headphones: "settings.headphones"]
     private static let wasOnKey = "wasOn"
-    private static let levelsPerDecision = 3
-    /// About three seconds of iOS reporting a different volume from the one we set.
-    private static let ignoredDecisionLimit = 10
-    /// About three seconds. iOS's "another app is playing" answer flickers, so one "no" is not enough.
-    private static let silentDecisionsNeeded = 10
+    // Decisions come ten times a second, one for each level from the mic.
+    /// Three seconds of iOS reporting a different volume from the one we set.
+    private static let ignoredDecisionLimit = 30
+    /// Three seconds. iOS's "another app is playing" answer flickers, so one "no" is not enough.
+    private static let silentDecisionsNeeded = 30
     /// About a second. Each output has its own system volume, and iOS takes a moment to report the new one.
-    private static let settlingDecisionsAfterSwitch = 4
+    private static let settlingDecisionsAfterSwitch = 12
     private static let confirmTolerance: Float = 0.04
 
     private(set) var status = Status.off
@@ -166,11 +166,9 @@ final class AutoVolume {
                 // iOS may not report outputs that changed while the app was not listening.
                 switchOutput()
                 status = .listening
-                var count = 0
                 for await level in levels {
                     if !isHolding { tuner?.hear(level) }
-                    count += 1
-                    if count.isMultiple(of: Self.levelsPerDecision) { decide() }
+                    decide()
                 }
             } catch {
                 guard !Task.isCancelled else { return }

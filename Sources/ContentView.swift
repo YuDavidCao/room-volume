@@ -48,7 +48,7 @@ private struct LiveSection: View {
             }
 
             StatusCard(summary: autoVolume.summary, tryAgain: autoVolume.tryAgain)
-            if abs(autoVolume.offset) >= VolumeTuner.step / 2 {
+            if abs(autoVolume.offset) >= 0.01 {
                 LabeledContent("Your adjustment", value: autoVolume.offset.signedPercent)
                 Button("Clear my adjustment", action: autoVolume.clearOffset)
             }
