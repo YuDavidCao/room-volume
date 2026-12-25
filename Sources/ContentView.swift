@@ -10,7 +10,7 @@ struct ContentView: View {
             Form {
                 LiveSection(autoVolume: autoVolume)
                 Section("Volume range") {
-                    VolumeRangeBar(settings: $autoVolume.settings, now: autoVolume.isOn ? autoVolume.volume : nil)
+                    VolumeRangeBar(settings: $autoVolume.settings, now: autoVolume.noise == nil ? nil : autoVolume.volume)
                     Button { isSettingUp = true } label: {
                         LabeledContent("What counts as quiet", value: autoVolume.settings.hasCustomNoise ? "Set by you" : "Standard")
                     }
@@ -38,40 +38,43 @@ private struct LiveSection: View {
                 set: { $0 ? autoVolume.turnOn() : autoVolume.turnOff() }))
             .font(.headline)
 
-            if let noise = autoVolume.noise {
-                VStack(alignment: .leading) {
-                    Text("\(autoVolume.settings.loudness(of: noise).rawValue) room").font(.title2.bold())
-                    Text("Volume \(autoVolume.volume.percent)").foregroundStyle(.secondary).monospacedDigit()
-                }
-                .accessibilityElement(children: .combine)
-            }
+            StatusCard(summary: autoVolume.summary, tryAgain: autoVolume.tryAgain)
             if abs(autoVolume.offset) >= VolumeTuner.step / 2 {
                 LabeledContent("Your adjustment", value: autoVolume.offset.signedPercent)
                 Button("Clear my adjustment", action: autoVolume.clearOffset)
             }
         } footer: {
-            if let message { Text(message).foregroundStyle(isProblem ? .red : .secondary) }
+            if autoVolume.noise != nil {
+                Text("Use the volume buttons any time. Your change is kept and added on top.")
+            }
         }
     }
+}
 
-    private var isProblem: Bool {
-        if case .failed = autoVolume.status { return true }
-        return autoVolume.isOn && (autoVolume.isVolumeIgnored || !autoVolume.systemVolume.isControllable)
-    }
+private struct StatusCard: View {
+    let summary: StatusSummary
+    let tryAgain: () -> Void
+    @Environment(\.openURL) private var openURL
 
-    private var message: String? {
-        switch autoVolume.status {
-        case .failed(let reason): reason
-        case .interrupted: "Paused because a call or another app took the microphone. Opening this app resumes it."
-        case .starting: "Starting the microphone…"
-        case .off: "Turn this on, then play something in any app."
-        case .listening where !autoVolume.systemVolume.isControllable:
-            "This device has no volume control the app can move."
-        case .listening where autoVolume.isVolumeIgnored:
-            "iOS is not accepting volume changes from this app right now."
-        case .listening where autoVolume.isHolding:
-            "This iPhone can't separate its own sound from the room, so the volume only adjusts while nothing is playing."
-        case .listening: "Use the volume buttons any time. Your change is kept and added on top."
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: summary.symbol)
+                .foregroundStyle(summary.isProblem ? AnyShapeStyle(.red) : AnyShapeStyle(.tint))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(summary.title)
+                Text(summary.detail).font(.body).foregroundStyle(.secondary).monospacedDigit()
+            }
+        }
+        .font(.title2.bold())
+        .accessibilityElement(children: .combine)
+        if let action = summary.action {
+            Button(action.rawValue) {
+                switch action {
+                case .openSettings: if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                case .tryAgain, .resume: tryAgain()
+                }
+            }
         }
     }
 }

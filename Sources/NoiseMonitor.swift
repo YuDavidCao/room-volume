@@ -1,16 +1,9 @@
 import Accelerate
 import AVFoundation
 
-enum NoiseMonitorError: LocalizedError {
+enum NoiseMonitorError: Error {
     case microphoneDenied
     case noMicrophone
-
-    var errorDescription: String? {
-        switch self {
-        case .microphoneDenied: "Room Volume needs the microphone. Turn it on in Settings > Apps > Room Volume."
-        case .noMicrophone: "No microphone is available right now. Another app may be using it."
-        }
-    }
 }
 
 /// Streams how loud the room is, about ten times a second. Audio is measured and dropped, never stored.
