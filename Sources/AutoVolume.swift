@@ -6,6 +6,8 @@ import UIKit
 final class AutoVolume {
     enum Status: Equatable {
         case off, starting, listening, interrupted
+        /// The user paused it. Unlike an interruption, only the user resumes it.
+        case paused
         case failed(NoiseMonitorError)
     }
 
@@ -38,6 +40,7 @@ final class AutoVolume {
     let systemVolume = SystemVolume()
     private let defaults: UserDefaults
     private let monitor = NoiseMonitor()
+    private let liveStatus = LiveStatus()
     private var tuner: VolumeTuner?
     private var listening: Task<Void, Never>?
     private var ignoredDecisions = 0
@@ -45,7 +48,7 @@ final class AutoVolume {
 
     var isOn: Bool {
         switch status {
-        case .starting, .listening, .interrupted: true
+        case .starting, .listening, .interrupted, .paused: true
         case .off, .failed: false
         }
     }
@@ -75,6 +78,26 @@ final class AutoVolume {
         defaults.set(false, forKey: Self.wasOnKey)
         stopListening()
         status = .off
+        liveStatus.end()
+        releaseAudio()
+    }
+
+    func pause() {
+        guard isOn else { return }
+        stopListening()
+        // The volume may change while paused, so start fresh afterwards.
+        tuner = nil
+        offset = 0
+        status = .paused
+        showLiveStatus(now: true)
+        releaseAudio()
+    }
+
+    func resumeIfPaused() {
+        if status == .paused { listen() }
+    }
+
+    private func releaseAudio() {
         // Lets other apps go back to their normal audio setup; failing here changes nothing for the user.
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
@@ -111,6 +134,7 @@ final class AutoVolume {
                 // After a call iOS may refuse the mic until the app is opened again, so stay on and retry then.
                 let reason = error as? NoiseMonitorError ?? .noMicrophone
                 status = tuner == nil ? .failed(reason) : .interrupted
+                if isOn { showLiveStatus(now: true) } else { liveStatus.end() }
             }
         }
     }
@@ -138,6 +162,12 @@ final class AutoVolume {
         offset = next.offset
         if let command { systemVolume.set(command) }
         checkVolumeIsObeyed(reading: reading)
+        showLiveStatus()
+    }
+
+    private func showLiveStatus(now: Bool = false) {
+        let isPaused = status == .paused || status == .interrupted
+        liveStatus.show(.init(title: summary.title, volume: systemVolume.current, isPaused: isPaused), now: now)
     }
 
     /// Only in the foreground: iOS can report an old volume to apps in the background.
@@ -160,7 +190,10 @@ final class AutoVolume {
         _ = center.addObserver(
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.resumeIfInterrupted() }
+            MainActor.assumeIsolated { self?.appBecameActive() }
+        }
+        _ = center.addObserver(forName: PauseIntent.requested, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pause() }
         }
         for name in [Notification.Name.AVAudioEngineConfigurationChange, AVAudioSession.mediaServicesWereResetNotification] {
             _ = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -169,16 +202,18 @@ final class AutoVolume {
         }
     }
 
-    private func resumeIfInterrupted() {
-        guard status == .interrupted else { return }
-        listen()
+    private func appBecameActive() {
+        if status == .interrupted { listen() }
+        // Only an open app may put the Lock Screen status back after it was swiped away.
+        if status == .listening { showLiveStatus(now: true) }
     }
 
     private func handleInterruption(_ type: AVAudioSession.InterruptionType?) {
-        guard isOn else { return }
+        guard isOn, status != .paused else { return }
         if type == .began {
             stopListening()
             status = .interrupted
+            showLiveStatus(now: true)
         } else {
             listen()
         }

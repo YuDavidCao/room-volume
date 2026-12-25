@@ -19,6 +19,7 @@ Use a real iPhone: the simulator has no system volume.
 - `NoiseMonitor` measures the mic about ten times a second. Audio is never stored.
 - Echo-cancelled input (iOS 18.2, iPhones from 2024 on) removes the phone's own speaker from the mic. Without it the app holds the volume while something is playing, or it would react to its own music and keep getting louder.
 - `VolumeTuner` turns noise into a volume. It is pure logic, so this is where most tests are.
+- `LiveStatus` and `Widget` show the Lock Screen and Dynamic Island status, with a Pause button.
 - `SystemVolume` moves the slider inside Apple's `MPVolumeView`. There is no public API for this, so an iOS update could break it.
 
 ## Tests

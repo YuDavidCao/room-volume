@@ -10,6 +10,7 @@ struct RoomVolumeApp: App {
         WindowGroup {
             ContentView(autoVolume: autoVolume)
                 .task { if !Self.isTesting { autoVolume.turnOnIfLeftOn() } }
+                .onOpenURL { if $0 == RoomVolumeAttributes.resumeURL { autoVolume.resumeIfPaused() } }
         }
     }
 }

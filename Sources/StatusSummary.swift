@@ -20,6 +20,9 @@ extension AutoVolume {
             StatusSummary(symbol: "speaker.slash", title: "Off", detail: "Turn this on, then play something in any app.")
         case .starting:
             StatusSummary(symbol: "ear", title: "Starting…", detail: "Turning on the microphone.")
+        case .paused:
+            StatusSummary(
+                symbol: "pause.circle", title: "Paused", detail: "The microphone is off.", action: .resume)
         case .interrupted:
             StatusSummary(
                 symbol: "pause.circle", title: "Paused",
