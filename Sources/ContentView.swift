@@ -33,10 +33,13 @@ private struct LiveSection: View {
 
     var body: some View {
         Section {
-            Toggle("Match volume to the room", isOn: Binding(
-                get: { autoVolume.isOn },
-                set: { $0 ? autoVolume.turnOn() : autoVolume.turnOff() }))
-            .font(.headline)
+            Toggle(isOn: Binding(get: { autoVolume.isOn }, set: { _ in toggle() })) {
+                Text("Match volume to the room")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+                    .onTapGesture(perform: toggle)
+            }
 
             StatusCard(summary: autoVolume.summary, tryAgain: autoVolume.tryAgain)
             if abs(autoVolume.offset) >= VolumeTuner.step / 2 {
@@ -49,15 +52,22 @@ private struct LiveSection: View {
             }
         }
     }
+
+    private func toggle() { autoVolume.isOn ? autoVolume.turnOff() : autoVolume.turnOn() }
 }
 
 private struct StatusCard: View {
     let summary: StatusSummary
     let tryAgain: () -> Void
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize.isAccessibilitySize) private var isTextHuge
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        // Side by side, huge text would leave a column one word wide.
+        let layout = isTextHuge
+            ? AnyLayout(VStackLayout(alignment: .leading))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        layout {
             Image(systemName: summary.symbol)
                 .foregroundStyle(summary.isProblem ? AnyShapeStyle(.red) : AnyShapeStyle(.tint))
                 .accessibilityHidden(true)
