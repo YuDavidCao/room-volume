@@ -56,12 +56,16 @@ private struct LiveSection: View {
 
             StatusCard(summary: autoVolume.summary, tryAgain: autoVolume.tryAgain)
             if abs(autoVolume.offset) >= 0.01 {
-                LabeledContent("Your adjustment", value: autoVolume.offset.signedPercent)
-                Button("Clear my adjustment", action: autoVolume.clearOffset)
+                HStack {
+                    Text("You \(autoVolume.offset > 0 ? "added" : "took off") \(abs(autoVolume.offset).percent)")
+                    Spacer()
+                    // Without a style of its own, the button would take over the whole row.
+                    Button("Undo", action: autoVolume.clearOffset).buttonStyle(.borderless)
+                }
             }
         } footer: {
             if autoVolume.noise != nil {
-                Text("Use the volume buttons any time. Your change is kept and added on top.")
+                Text("Use the volume buttons any time. The app keeps your change for 30 minutes.")
             }
         }
     }
@@ -118,7 +122,4 @@ private struct HiddenVolumeView: UIViewRepresentable {
 
 extension Float {
     var percent: String { Double(self).formatted(.percent.precision(.fractionLength(0))) }
-    var signedPercent: String {
-        Double(self).formatted(.percent.precision(.fractionLength(0)).sign(strategy: .always()))
-    }
 }
