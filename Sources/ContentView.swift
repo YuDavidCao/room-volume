@@ -1,9 +1,12 @@
 import MediaPlayer
+import StoreKit
 import SwiftUI
 
 struct ContentView: View {
     @Bindable var autoVolume: AutoVolume
     @State private var isSettingUp = false
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.requestReview) private var requestReview
 
     private static let helpURL = URL(string: "https://room-volume.vercel.app")!
     private static let privacyURL = URL(string: "https://room-volume.vercel.app/privacy")!
@@ -43,6 +46,23 @@ struct ContentView: View {
         }
         .sheet(isPresented: $isSettingUp) { NoiseSetupView(autoVolume: autoVolume) }
         .background(HiddenVolumeView(view: autoVolume.systemVolume.view))
+        .task(id: isWorking) { await askForRatingIfDue() }
+    }
+
+    /// On screen and doing its job.
+    private var isWorking: Bool {
+        scenePhase == .active && autoVolume.status == .listening && !autoVolume.isVolumeIgnored && !isSettingUp
+    }
+
+    /// iOS decides whether the request really appears, and limits it to three times a year.
+    private func askForRatingIfDue() async {
+        let rating = RatingRequest()
+        guard isWorking, rating.isDueAfterUse() else { return }
+        try? await Task.sleep(for: RatingRequest.delay)
+        // Cancelled when the user left or the app stopped working.
+        guard !Task.isCancelled else { return }
+        rating.markAsked()
+        requestReview()
     }
 }
 
