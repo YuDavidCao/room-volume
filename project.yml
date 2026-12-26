@@ -9,7 +9,7 @@ settings:
     DEVELOPMENT_TEAM: B7PF4K6NCP
     CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "2"
 targets:
   RoomVolume:
     type: application
@@ -21,6 +21,8 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: Room Volume
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UIBackgroundModes: [audio]
         NSSupportsLiveActivities: true
@@ -36,6 +38,8 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: Room Volume
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
