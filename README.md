@@ -22,6 +22,10 @@ Use a real iPhone: the simulator has no system volume.
 - `LiveStatus` and `Widget` show the Lock Screen and Dynamic Island status, with a Pause button.
 - `SystemVolume` moves the slider inside Apple's `MPVolumeView`. There is no public API for this, so an iOS update could break it.
 
+## Website
+
+`site/` is the help and privacy page at https://room-volume.vercel.app. The App Store listing and the app link to it. Publish changes with `vercel deploy --prod` from that folder.
+
 ## Tests
 
 ```bash

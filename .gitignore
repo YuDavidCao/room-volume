@@ -1,3 +1,5 @@
 RoomVolume.xcodeproj/
 Info.plist
 build/
+.vercel
+.env*

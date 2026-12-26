@@ -5,6 +5,9 @@ struct ContentView: View {
     @Bindable var autoVolume: AutoVolume
     @State private var isSettingUp = false
 
+    private static let helpURL = URL(string: "https://room-volume.vercel.app")!
+    private static let privacyURL = URL(string: "https://room-volume.vercel.app/privacy")!
+
     var body: some View {
         NavigationStack {
             Form {
@@ -30,6 +33,8 @@ struct ContentView: View {
                     Text(autoVolume.speed.explanation)
                 }
                 Section {
+                    Link("Help", destination: Self.helpURL)
+                    Link("Privacy policy", destination: Self.privacyURL)
                 } footer: {
                     Text("Volume never goes above \(autoVolume.settings.loudVolume.percent). Keep the app open in the background: swiping it away stops it until you open it again. Sound is only measured, never recorded.")
                 }
