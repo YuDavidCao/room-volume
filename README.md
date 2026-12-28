@@ -37,3 +37,7 @@ xcodebuild test -project RoomVolume.xcodeproj -scheme RoomVolume -destination 'p
 ```
 
 On a real iPhone the tests change the system volume for a few seconds. The own-speaker test plays sound, so it only runs with `TEST_RUNNER_PLAY_SOUND=1`.
+
+## License
+
+The code is under the [MIT License](LICENSE). The Room Volume name, icon and App Store images are not included.
