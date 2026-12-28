@@ -2,6 +2,10 @@
 
 An iPhone app that keeps adjusting the system volume to match how noisy the room is, while you use other apps.
 
+**[Download it free on the App Store](https://apps.apple.com/us/app/room-volume-auto-control/id6852318095)** (iPhone, iOS 17 or later)
+
+![Five screens of Room Volume: volume up in a loud room, volume down in a quiet room, the Lock Screen status with a pause button, setting what counts as quiet and loud, and a separate volume range for headphones](docs/screenshots.png)
+
 ## Run it
 
 The Xcode project is generated, so it is not in git.
